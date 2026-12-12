@@ -1,7 +1,9 @@
 import os
 import re
 import random
+import asyncio
 from pathlib import Path
+import edge_tts
 from google import genai
 from google.oauth2.credentials import Credentials
 from google.auth.transport.requests import Request
@@ -16,6 +18,10 @@ def ask_gemini(prompt: str) -> str:
     client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
     resp = client.models.generate_content(model="gemini-3.5-flash-lite", contents=prompt)
     return (resp.text or "").strip()
+
+async def generate_voiceover(text: str, out_path: str) -> None:
+    communicate = edge_tts.Communicate(text, voice="en-US-AndrewNeural", rate="+5%")
+    await communicate.save(out_path)
 
 def get_youtube_service():
     creds = Credentials.from_authorized_user_file("token.json", SCOPES)
@@ -59,16 +65,21 @@ def main():
 
     out_dir = Path("output")
     out_dir.mkdir(exist_ok=True)
-    video_path = str(out_dir / "short.mp4")
+    audio_path = str(out_dir / "voiceover.mp3")
 
-    print(f"Rendering video for topic: {title}")
-    render_project_video(
-        script_text=script,
-        output_path=video_path,
-        title=topic,
+    print(f"Generating voiceover for topic: {title}")
+    asyncio.run(generate_voiceover(script, audio_path))
+
+    print("Rendering video...")
+    video_path = render_project_video(
+        project_id=seed,
+        topic=topic,
+        script=script,
+        audio_path=audio_path,
+        fmt="short",
     )
 
-    print("Uploading to YouTube...")
+    print(f"Uploading {video_path} to YouTube...")
     youtube = get_youtube_service()
     body = {
         "snippet": {
