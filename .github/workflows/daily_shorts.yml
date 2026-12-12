@@ -1,0 +1,39 @@
+name: XPR Minds Daily Shorts
+
+on:
+  schedule:
+    - cron: '30 13 * * *' # 18:30 PKT (UTC+5)
+    - cron: '30 18 * * *' # 23:30 PKT (UTC+5)
+  workflow_dispatch:
+
+jobs:
+  publish-short:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install FFmpeg and fonts
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
+
+      - name: Install Python dependencies
+        run: |
+          pip install --upgrade pip
+          pip install google-genai google-api-python-client google-auth-oauthlib edge-tts pillow numpy scipy
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+
+      - name: Restore YouTube OAuth secrets
+        env:
+          CLIENT_SECRETS_JSON: ${{ secrets.CLIENT_SECRETS_JSON }}
+          TOKEN_JSON: ${{ secrets.TOKEN_JSON }}
+        run: python -c "import os, pathlib; pathlib.Path('client_secrets.json').write_text(os.environ['CLIENT_SECRETS_JSON']); pathlib.Path('token.json').write_text(os.environ['TOKEN_JSON'])"
+
+      - name: Generate, Render, and Upload Short
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python cloud_publish.py
