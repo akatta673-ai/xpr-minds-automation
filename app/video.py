@@ -5,13 +5,28 @@ from PIL import Image, ImageDraw, ImageFont
 from .audio import clean_script_for_tts
 
 def _load_font(size: int, bold: bool = True):
-    names = ('arialbd.ttf', 'segoeuib.ttf', 'arial.ttf') if bold else ('segoeui.ttf', 'arial.ttf')
+    names = (
+        '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
+        '/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf',
+        'arialbd.ttf',
+        'segoeuib.ttf',
+        'arial.ttf',
+    ) if bold else (
+        '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+        '/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf',
+        'segoeui.ttf',
+        'arial.ttf',
+    )
     for name in names:
         try:
             return ImageFont.truetype(name, size)
         except Exception:
             pass
-    return ImageFont.load_default()
+    try:
+        return ImageFont.load_default(size=size)
+    except TypeError:
+        return ImageFont.load_default()
+
 
 def _get_wav_duration(wav_path: Path) -> float:
     with wave.open(str(wav_path), 'rb') as wf:
