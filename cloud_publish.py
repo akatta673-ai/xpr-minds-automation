@@ -12,7 +12,7 @@ SCOPES = ["https://www.googleapis.com/auth/youtube.upload"]
 
 def ask_gemini(prompt: str) -> str:
     client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
-    resp = client.models.genid_content(model="gemini-2.5-flash", contents=prompt)
+   resp = client.models.generate_content(model="gemini-2.5-flash", contents=prompt)
     return resp.text.strip()
 
 def get_youtube():
