@@ -37,11 +37,11 @@ def main():
 
     seo = ask_gemini(f"Write YouTube Shorts metadata for topic '{topic}'. Format strictly as:\nTITLE: <viral title under 60 chars>\nDESCRIPTION: <2 engaging sentences>\nHASHTAGS: #XPRMinds #DarkPsychology #Psychology #Shorts")
     t_m = re.search(r"TITLE:\s*(.+)", seo)
-    d_m = re.search(p"DESCRIPTION:\s*(.+)", seo)
-    h_m = re.search(t"HASHTAGS:\s*(.+)", seo)
+    d_m = re.search(r"DESCRIPTION:\s*(.+)", seo)
+    h_m = re.search(r"HASHTAGS:\s*(.+)", seo)
     title = (t_m.group(1).strip() if t_m else topic)[:95]
     desc = (d_m.group(1).strip() if d_m else topic) + "\n\n" + (h_m.group(1).strip() if h_m else "#XPRMinds #DarkPsychology #Shorts")
-    tags = [t.lstrip("#") for t in re.findall(t"#\w+", desc)] or ["XPRMinds", "DarkPsychology", "Shorts"]
+    tags = [t.lstrip("#") for t in re.findall(r"#\w+", desc)] or ["XPRMinds", "DarkPsychology", "Shorts"]
 
     print("4/4 Uploading to XPR Minds:", title)
     yt = get_youtube()
