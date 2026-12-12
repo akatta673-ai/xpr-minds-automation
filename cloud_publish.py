@@ -2,6 +2,7 @@ import os
 import re
 import random
 import asyncio
+import subprocess
 from pathlib import Path
 import edge_tts
 from google import genai
@@ -19,9 +20,16 @@ def ask_gemini(prompt: str) -> str:
     resp = client.models.generate_content(model="gemini-3.5-flash-lite", contents=prompt)
     return (resp.text or "").strip()
 
-async def generate_voiceover(text: str, out_path: str) -> None:
+async def generate_voiceover(text: str, wav_path: str) -> None:
+    mp3_path = str(Path(wav_path).with_suffix(".mp3"))
     communicate = edge_tts.Communicate(text, voice="en-US-AndrewNeural", rate="+5%")
-    await communicate.save(out_path)
+    await communicate.save(mp3_path)
+    subprocess.run(
+        ["ffmpeg", "-y", "-i", mp3_path, "-acodec", "pcm_s16le", "-ar", "22050", "-ac", "1", wav_path],
+        check=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
 
 def get_youtube_service():
     creds = Credentials.from_authorized_user_file("token.json", SCOPES)
@@ -65,7 +73,7 @@ def main():
 
     out_dir = Path("output")
     out_dir.mkdir(exist_ok=True)
-    audio_path = str(out_dir / "voiceover.mp3")
+    audio_path = str(out_dir / "voiceover.wav")
 
     print(f"Generating voiceover for topic: {title}")
     asyncio.run(generate_voiceover(script, audio_path))
