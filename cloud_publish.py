@@ -1,10 +1,12 @@
-import os, re, time, random, pathlib
+import os
+import re
+import random
+from pathlib import Path
 from google import genai
 from google.oauth2.credentials import Credentials
 from google.auth.transport.requests import Request
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
-from app.audio import synthesize_voiceover
 from app.video import render_project_video
 
 NICHE = "Dark Psychology and Human Behavior"
@@ -12,51 +14,81 @@ SCOPES = ["https://www.googleapis.com/auth/youtube.upload"]
 
 def ask_gemini(prompt: str) -> str:
     client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
-   resp = client.models.generate_content(model="gemini-2.5-flash", contents=prompt)
-    return resp.text.strip()
+    resp = client.models.generate_content(model="gemini-2.5-flash", contents=prompt)
+    return (resp.text or "").strip()
 
-def get_youtube():
+def get_youtube_service():
     creds = Credentials.from_authorized_user_file("token.json", SCOPES)
     if creds and creds.expired and creds.refresh_token:
         creds.refresh(Request())
-        pathlib.Path("token.json").write_text(creds.to_json(), encoding="utf-8")
+        Path("token.json").write_text(creds.to_json())
     return build("youtube", "v3", credentials=creds)
 
 def main():
-    proj_id = int(time.time())
-    seed = random.randint(1000, 9999)
-    topic = ask_gemini(f"Generate 1 unique, curiosity-driven YouTube Short topic for channel XPR Minds in the niche: {NICHE} (seed {seed}). Return ONLY the topic title in under 10 words, no quotes or labels.").splitlines()[0].strip()
-    print("1/4 Topic:", topic)
+    seed = random.randint(1000, 99999)
+    topic = ask_gemini(
+        f"Generate 1 unique, curiosity-driven YouTube Short topic for channel XPR Minds in the niche: {NICHE} (seed {seed}). "
+        "Return ONLY the topic title in under 10 words, no quotes or labels."
+    ).splitlines()[0].strip()
 
-    script = ask_gemini(f"Write a punchy 40-second YouTube Short narration script on '{topic}' for XPR Minds ({NICHE}). Start with an immediate psychological hook in sentence 1, deliver 2-3 sharp insights, and end with a thought-provoking closing line. Return ONLY spoken narration text (no stage directions, emojis, or labels).")
-    print("2/4 Script ready, synthesizing voiceover...")
+    script = ask_gemini(
+        f"Write a punchy, high-retention 45-second YouTube Short narration script about: '{topic}' for the dark psychology channel XPR Minds. "
+        "Start with a strong 2-second psychological hook. Use short, direct sentences. "
+        "Return ONLY the spoken narration text with no stage directions, speaker labels, markdown, or emojis."
+    )
 
-    wav = synthesize_voiceover(proj_id, script)
-    print("3/4 Rendering MP4 Short...")
-    mp4 = render_project_video(proj_id, topic, script, wav, "short")
+    seo = ask_gemini(
+        f"Generate YouTube Shorts metadata for topic '{topic}' and script:\n{script}\n\n"
+        "Format your response strictly as:\n"
+        "TITLE: <engaging title under 70 chars including #Shorts>\n"
+        "DESCRIPTION: <2-sentence curiosity description>\n"
+        "HASHTAGS: <#tag1 #tag2 #tag3 #tag4 #tag5>"
+    )
 
-    seo = ask_gemini(f"Write YouTube Shorts metadata for topic '{topic}'. Format strictly as:\nTITLE: <viral title under 60 chars>\nDESCRIPTION: <2 engaging sentences>\nHASHTAGS: #XPRMinds #DarkPsychology #Psychology #Shorts")
     t_m = re.search(r"TITLE:\s*(.+)", seo)
     d_m = re.search(r"DESCRIPTION:\s*(.+)", seo)
     h_m = re.search(r"HASHTAGS:\s*(.+)", seo)
-    title = (t_m.group(1).strip() if t_m else topic)[:95]
-    desc = (d_m.group(1).strip() if d_m else topic) + "\n\n" + (h_m.group(1).strip() if h_m else "#XPRMinds #DarkPsychology #Shorts")
-    tags = [t.lstrip("#") for t in re.findall(r"#\w+", desc)] or ["XPRMinds", "DarkPsychology", "Shorts"]
 
-    print("4/4 Uploading to XPR Minds:", title)
-    yt = get_youtube()
-    req = yt.videos().insert(
-        part="snippet,status",
-        body={
-            "snippet": {"title": title, "description": desc, "tags": tags, "categoryId": "27"},
-            "status": {"privacyStatus": "public", "selfDeclaredMadeForKids": False}
-        },
-        media_body=MediaFileUpload(str(mp4), chunksize=-1, resumable=True)
+    title = (t_m.group(1).strip() if t_m else f"{topic} #Shorts")[:95]
+    if "#shorts" not in title.lower():
+        title = f"{title[:85]} #Shorts"
+    desc = d_m.group(1).strip() if d_m else f"The hidden psychology behind {topic.lower()}."
+    tags_raw = h_m.group(1).strip() if h_m else "#DarkPsychology #HumanBehavior #PsychologyFacts #Shorts"
+    tags = [t.lstrip("#") for t in re.findall(r"#\w+", tags_raw)] or ["DarkPsychology", "Psychology", "Shorts"]
+    full_description = f"{desc}\n\n{tags_raw}"
+
+    out_dir = Path("output")
+    out_dir.mkdir(exist_ok=True)
+    video_path = str(out_dir / "short.mp4")
+
+    print(f"Rendering video for topic: {title}")
+    render_project_video(
+        script_text=script,
+        output_path=video_path,
+        title=topic,
     )
-    resp = None
-    while resp is None:
-        _, resp = req.next_chunk()
-    print("Uploaded! Video ID:", resp.get("id"))
+
+    print("Uploading to YouTube...")
+    youtube = get_youtube_service()
+    body = {
+        "snippet": {
+            "title": title,
+            "description": full_description,
+            "tags": tags,
+            "categoryId": "27",
+        },
+        "status": {
+            "privacyStatus": "public",
+            "selfDeclaredMadeForKids": False,
+        },
+    }
+    media = MediaFileUpload(video_path, chunksize=-1, resumable=True, mimetype="video/mp4")
+    request = youtube.videos().insert(part="snippet,status", body=body, media_body=media)
+    response = None
+    while response is None:
+        _, response = request.next_chunk()
+
+    print(f"Uploaded successfully! Video ID: {response.get('id')}")
 
 if __name__ == "__main__":
     main()
