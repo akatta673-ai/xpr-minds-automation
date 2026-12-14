@@ -36,4 +36,13 @@ jobs:
       - name: Generate, Render, and Upload Short
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: python cloud_publish.py
+        run: |
+          pip install --upgrade edge-tts
+          for i in 1 2 3 4; do
+            echo "Attempt $i of 4..."
+            python -m app.cli && exit 0
+            echo "Edge TTS dropped connection, retrying in 15s..."
+            sleep 15
+          done
+          exit 1
+
