@@ -2,9 +2,19 @@ name: XPR Minds Daily Shorts
 
 on:
   schedule:
-    - cron: '30 13 * * *' # 18:30 PKT (UTC+5)
-    - cron: '30 18 * * *' # 23:30 PKT (UTC+5)
+    # Morning Batch trigger: 10:00 AM PKT (05:00 UTC) -> schedules 11:30 AM & 12:30 PM PKT
+    - cron: '0 5 * * *'
+    # Evening Batch trigger: 3:00 PM PKT (10:00 UTC) -> schedules 4:30 PM & 5:30 PM PKT
+    - cron: '0 10 * * *'
   workflow_dispatch:
+    inputs:
+      batch:
+        description: 'Batch to schedule (auto, morning, evening, or all4)'
+        required: false
+        default: 'auto'
+
+permissions:
+  contents: write
 
 jobs:
   publish-short:
@@ -24,7 +34,7 @@ jobs:
       - name: Install Python dependencies
         run: |
           pip install --upgrade pip
-          pip install google-genai google-api-python-client google-auth-oauthlib edge-tts piper-tts onnxruntime imageio imageio-ffmpeg pillow numpy scipy fastapi pydantic pydantic-settings sqlalchemy python-dotenv PyYAML httpx
+          pip install google-genai google-api-python-client google-auth-oauthlib edge-tts piper-tts onnxruntime imageio imageio-ffmpeg pillow numpy fastapi pydantic pydantic-settings sqlalchemy python-dotenv PyYAML httpx
           if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
 
       - name: Restore YouTube OAuth secrets
@@ -33,16 +43,19 @@ jobs:
           TOKEN_JSON: ${{ secrets.TOKEN_JSON }}
         run: python -c "import os, pathlib; pathlib.Path('client_secrets.json').write_text(os.environ['CLIENT_SECRETS_JSON']); pathlib.Path('token.json').write_text(os.environ['TOKEN_JSON'])"
 
-      - name: Generate, Render, and Upload Short
+      - name: Generate, Render, and Schedule Shorts Batch
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: |
-          pip install --upgrade edge-tts
-          for i in 1 2 3 4; do
-            echo "Attempt $i of 4..."
-            python cloud_publish.py && exit 0
-            echo "Edge TTS dropped connection, retrying in 15s..."
-            sleep 15
-          done
-          exit 1
+          BATCH_MODE: ${{ github.event.inputs.batch || 'auto' }}
+        run: python cloud_publish.py
 
+      - name: Save Topic History (Prevent Duplicates)
+        if: always()
+        run: |
+          if [ -f history.json ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add history.json
+            git diff --staged --quiet || git commit -m "chore: update scheduled shorts history"
+            git push
+          fi
