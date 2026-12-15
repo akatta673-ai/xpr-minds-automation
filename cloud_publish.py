@@ -61,7 +61,7 @@ def ask_gemini(prompt: str) -> str:
     last_err = None
     for attempt in range(1, 4):
         try:
-            resp = client.models.generate_content(model="gemini-2.5-flash", contents=prompt)
+            resp = client.models.generate_content(model="gemini-3.5-flash-lite", contents=prompt)
             text = (resp.text or "").strip()
             if text:
                 return text
