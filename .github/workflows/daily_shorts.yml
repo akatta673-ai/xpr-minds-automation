@@ -40,7 +40,7 @@ jobs:
           pip install --upgrade edge-tts
           for i in 1 2 3 4; do
             echo "Attempt $i of 4..."
-            python -m app.cli && exit 0
+            python cloud_publish.py && exit 0
             echo "Edge TTS dropped connection, retrying in 15s..."
             sleep 15
           done
