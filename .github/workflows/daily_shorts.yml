@@ -2,16 +2,14 @@ name: XPR Minds Daily Shorts
 
 on:
   schedule:
-    # Morning Batch trigger: 10:00 AM PKT (05:00 UTC) -> schedules 11:30 AM & 12:30 PM PKT
-    - cron: '0 5 * * *'
-    # Evening Batch trigger: 3:00 PM PKT (10:00 UTC) -> schedules 4:30 PM & 5:30 PM PKT
-    - cron: '0 10 * * *'
+    # Runs once daily at 6:00 AM PKT (01:00 UTC) -> schedules all 4 Shorts for the day
+    - cron: '0 1 * * *'
   workflow_dispatch:
     inputs:
       batch:
         description: 'Batch to schedule (auto, morning, evening, or all4)'
         required: false
-        default: 'auto'
+        default: 'all4'
 
 permissions:
   contents: write
@@ -46,7 +44,7 @@ jobs:
       - name: Generate, Render, and Schedule Shorts Batch
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          BATCH_MODE: ${{ github.event.inputs.batch || 'auto' }}
+          BATCH_MODE: ${{ github.event.inputs.batch || 'all4' }}
         run: python cloud_publish.py
 
       - name: Save Topic History (Prevent Duplicates)
