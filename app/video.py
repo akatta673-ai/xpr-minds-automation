@@ -94,7 +94,6 @@ def _fetch_ai_scene_bg(prompt: str, width: int, height: int, save_path: Path) ->
             save_path.write_bytes(resp.read())
 
         img = Image.open(save_path).convert("RGB").resize((width, height))
-        # Darken slightly so white/yellow kinetic captions stay super readable
         img = ImageEnhance.Brightness(img).enhance(0.42)
         img = ImageEnhance.Contrast(img).enhance(1.18)
         return img
@@ -121,12 +120,18 @@ def _overlay_mascot(img: Image.Image, width: int, height: int) -> None:
 def _pick_music_track() -> Path | None:
     """Picks a random copyright-safe music file from assets/music/ if available."""
     if not MUSIC_DIR.exists():
+        print(f"[music] Folder not found: {MUSIC_DIR}")
         return None
     tracks = [
         p for p in MUSIC_DIR.iterdir()
-        if p.is_file() and p.suffix.lower() in {".mp3", ".wav", ".m4a"}
+        if p.is_file() and p.suffix.lower() in {".mp3", ".wav", ".m4a", ".ogg", ".opus"}
     ]
-    return random.choice(tracks) if tracks else None
+    if not tracks:
+        print(f"[music] No supported audio files found in {MUSIC_DIR}")
+        return None
+    chosen = random.choice(tracks)
+    print(f"[music] Using track: {chosen.name}")
+    return chosen
 
 
 def _render_slide(
@@ -140,7 +145,6 @@ def _render_slide(
     bg_img: Image.Image | None = None,
 ):
     img = bg_img.copy() if bg_img is not None else _make_gradient(width, height)
-    # Add a subtle semi-transparent dark vignette layer for crisp text contrast
     overlay = Image.new("RGBA", (width, height), (6, 10, 22, 115))
     img = Image.alpha_composite(img.convert("RGBA"), overlay).convert("RGB")
     draw = ImageDraw.Draw(img)
@@ -168,7 +172,6 @@ def _render_slide(
         draw.text((pad, ty), line, fill=(203, 213, 225), font=topic_font)
         ty += 44
 
-    # Translucent dark glass card behind kinetic captions
     card_top = ty + 65
     card_bot = height - 220
     glass = Image.new("RGBA", (width, height), (0, 0, 0, 0))
@@ -192,14 +195,12 @@ def _render_slide(
         draw.text((pad + 14, cy), line, fill=color, font=hero_font)
         cy += line_h
 
-    # Progress bar + XPR Minds footer
     bar_y = height - 120
     draw.rounded_rectangle([pad, bar_y, width - pad, bar_y + 18], radius=9, fill=(30, 41, 59))
     fill_w = pad + int((width - 2 * pad) * (idx / max(total, 1)))
     draw.rounded_rectangle([pad, bar_y, fill_w, bar_y + 18], radius=9, fill=(56, 189, 248))
     draw.text((pad, bar_y + 32), f"XPR Minds  |  Scene {idx} of {total}", fill=(203, 213, 225), font=sub_font)
 
-    # Optional XPR Minds mascot/logo overlay
     _overlay_mascot(img, width, height)
     img.save(img_path, "PNG")
 
@@ -226,7 +227,6 @@ def render_project_video(
     slides_dir = out_dir / f"slides_{project_id}"
     slides_dir.mkdir(parents=True, exist_ok=True)
 
-    # Fetch 4 distinct AI backgrounds across the video to keep generation fast
     bg_cache: dict[int, Image.Image | None] = {}
     num_scenes = min(4, max(1, len(chunks)))
     for s_idx in range(num_scenes):
@@ -263,13 +263,11 @@ def render_project_video(
     music_track = _pick_music_track()
     if music_track is not None:
         audio_input = ["-stream_loop", "-1", "-i", str(music_track)]
-        audio_filter = "[1:a]volume=1.0[v];[2:a]volume=0.12[m];[v][m]amix=inputs=2:duration=first:dropout_transition=2[aout]"
+        audio_filter = "[1:a]volume=1.0[v];[2:a]volume=0.28[m];[v][m]amix=inputs=2:duration=first:dropout_transition=2[aout]"
     else:
-        bgm_expr = "0.35*sin(2*PI*110*t)+0.25*sin(2*PI*164.81*t)+0.20*sin(2*PI*220*t)+0.15*sin(2*PI*277.18*t)"
-        audio_input = ["-f", "lavfi", "-i", f"aevalsrc={bgm_expr}:s=44100"]
-        audio_filter = "[1:a]volume=1.0[v];[2:a]lowpass=f=420,volume=0.09[m];[v][m]amix=inputs=2:duration=first:dropout_transition=2[aout]"
+        audio_input = []
+        audio_filter = "[1:a]volume=1.0[aout]"
 
-    # Gentle Ken Burns slow zoom + crisp libx264 output
     video_filter = f"[0:v]scale={width}:{height},fps=24[vout]"
 
     subprocess.run(
