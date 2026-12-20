@@ -22,9 +22,9 @@ PKT = timezone(timedelta(hours=5))
 HISTORY_FILE = Path("history.json")
 
 BATCH_SLOTS = {
-    "morning": [(11, 30), (12, 30)],
-    "evening": [(16, 30), (17, 30)],
-    "all4": [(11, 30), (12, 30), (16, 30), (17, 30)],
+    "morning": [(16, 30), (21, 0)],   # 4:30 PM PKT (12:30 PM CET), 9:00 PM PKT (5:00 PM CET)
+    "evening": [(22, 0), (23, 0)],    # 10:00 PM PKT (6:00 PM CET), 11:00 PM PKT (7:00 PM CET)
+    "all4": [(16, 30), (21, 0), (22, 0), (23, 0)],
 }
 
 
