@@ -270,7 +270,7 @@ def render_project_video(
         audio_filter = "[1:a]volume=1.0[v];[2:a]lowpass=f=420,volume=0.09[m];[v][m]amix=inputs=2:duration=first:dropout_transition=2[aout]"
 
     # Gentle Ken Burns slow zoom + crisp libx264 output
-    video_filter = f"[0:v]scale=iw*1.04:ih*1.04,zoompan=z='min(zoom+0.0005,1.06)':d=1:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={width}x{height}:fps=24[vout]"
+    video_filter = f"[0:v]scale={width}:{height},fps=24[vout]"
 
     subprocess.run(
         [
