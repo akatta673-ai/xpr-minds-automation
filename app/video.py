@@ -14,7 +14,7 @@ from .audio import clean_script_for_tts
 # Repo-relative asset paths
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ASSETS_DIR = REPO_ROOT / "assets"
-MASCOT_PATH = ASSETS_DIR / "mascot.png"
+MASCOT_PATH = ASSETS_DIR / "mascot.png.jpeg"
 MUSIC_DIR = ASSETS_DIR / "music"
 CHARACTERS_DIR = ASSETS_DIR / "characters"
 
