@@ -3,21 +3,31 @@ import random
 import re
 import subprocess
 import textwrap
-import urllib.parse
-import urllib.request
 import wave
 from pathlib import Path
 
 import imageio_ffmpeg
-from PIL import Image, ImageDraw, ImageEnhance, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 from .audio import clean_script_for_tts
 
-# Repo-relative optional asset paths
+# Repo-relative asset paths
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ASSETS_DIR = REPO_ROOT / "assets"
 MASCOT_PATH = ASSETS_DIR / "mascot.png"
 MUSIC_DIR = ASSETS_DIR / "music"
+CHARACTERS_DIR = ASSETS_DIR / "characters"
+
+# Mood -> keywords for automatic scene/pose selection
+POSE_KEYWORDS = {
+    "shocked": ("secret", "shock", "never", "trap", "hack", "brain", "trick", "lie", "hidden", "fear", "stop"),
+    "pointing": ("rule", "tip", "key", "first", "remember", "fact", "reason", "always", "watch", "listen", "notice"),
+    "thinking": ("why", "wonder", "think", "mind", "psychology", "question", "mean", "actually", "almost"),
+    "sad": ("tired", "stress", "alone", "exhaust", "mistake", "repeat", "fail", "hurt", "anxious", "anxiety", "guilt"),
+    "happy": ("win", "calm", "power", "control", "peace", "smile", "freedom", "easy", "better", "confidence"),
+}
+
+IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
 
 
 def _load_font(size: int, bold: bool = True):
@@ -62,43 +72,36 @@ def _chunk_narration(narration: str, max_words: int = 5) -> list[str]:
     return chunks or [narration]
 
 
-def _make_gradient(width: int, height: int) -> Image.Image:
-    base = Image.new("RGB", (width, height), (9, 13, 28))
-    draw = ImageDraw.Draw(base)
-    for y in range(0, height, 4):
-        t = y / max(height, 1)
-        draw.rectangle(
-            [0, y, width, y + 4],
-            fill=(int(10 + 18 * t), int(16 + 24 * t), int(38 + 44 * t)),
-        )
-    draw.ellipse([width - 360, -140, width + 180, 400], fill=(18, 42, 78))
-    draw.ellipse([-180, height - 420, 340, height + 140], fill=(24, 28, 66))
-    return base
+def _load_character_backgrounds() -> dict[str, Image.Image]:
+    """Loads any .png/.jpg/.jpeg/.webp images placed in assets/characters/."""
+    images: dict[str, Image.Image] = {}
+    if not CHARACTERS_DIR.exists():
+        print(f"[character] Folder not found: {CHARACTERS_DIR}")
+        return images
+    for p in CHARACTERS_DIR.iterdir():
+        if p.is_file() and p.suffix.lower() in IMAGE_EXTS:
+            try:
+                images[p.stem.lower()] = Image.open(p).convert("RGB")
+            except Exception:
+                pass
+    print(f"[character] Loaded {len(images)} background(s): {', '.join(sorted(images)) or 'none'}")
+    return images
 
 
-def _fetch_ai_scene_bg(prompt: str, width: int, height: int, save_path: Path) -> Image.Image | None:
-    """Fetches a moody dark-psychology AI scene from Pollinations.ai (free, no key required)."""
-    try:
-        styled_prompt = (
-            f"{prompt}, dark psychology aesthetic, moody cinematic lighting, "
-            "deep navy and subtle cyan rim light, minimal silhouette, ultra clean, no text, no watermark"
-        )
-        encoded = urllib.parse.quote(styled_prompt)
-        seed = random.randint(1, 999999)
-        url = (
-            f"https://image.pollinations.ai/prompt/{encoded}"
-            f"?width={width}&height={height}&nologo=true&seed={seed}"
-        )
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(req, timeout=18) as resp:
-            save_path.write_bytes(resp.read())
-
-        img = Image.open(save_path).convert("RGB").resize((width, height))
-        img = ImageEnhance.Brightness(img).enhance(0.42)
-        img = ImageEnhance.Contrast(img).enhance(1.18)
-        return img
-    except Exception:
+def _pick_background(caption: str, idx: int, total: int, images: dict[str, Image.Image]) -> Image.Image | None:
+    if not images:
         return None
+    text = caption.lower()
+    for pose_name, words in POSE_KEYWORDS.items():
+        if pose_name in images and any(w in text for w in words):
+            return images[pose_name]
+    if idx == 1 and "pointing" in images:
+        return images["pointing"]
+    if idx == total and "happy" in images:
+        return images["happy"]
+    if "neutral" in images:
+        return images["neutral"]
+    return list(images.values())[(idx - 1) % len(images)]
 
 
 def _overlay_mascot(img: Image.Image, width: int, height: int) -> None:
@@ -108,11 +111,10 @@ def _overlay_mascot(img: Image.Image, width: int, height: int) -> None:
     try:
         mascot = Image.open(MASCOT_PATH).convert("RGBA")
         is_vert = width < height
-        target_size = 135 if is_vert else 120
+        target_size = 130 if is_vert else 115
         mascot.thumbnail((target_size, target_size), Image.Resampling.LANCZOS)
         pad = 64 if is_vert else 96
-        pos = (width - pad - mascot.width, 82)
-        img.paste(mascot, pos, mascot)
+        img.paste(mascot, (width - pad - mascot.width, 78), mascot)
     except Exception:
         pass
 
@@ -144,17 +146,29 @@ def _render_slide(
     height: int,
     bg_img: Image.Image | None = None,
 ):
-    img = bg_img.copy() if bg_img is not None else _make_gradient(width, height)
-    overlay = Image.new("RGBA", (width, height), (6, 10, 22, 115))
+    if bg_img is not None:
+        # Center-crop/fit the 3:4 image cleanly across the full 9:16 or 16:9 frame
+        img = ImageOps.fit(bg_img, (width, height), method=Image.Resampling.LANCZOS, centering=(0.5, 0.42))
+    else:
+        img = Image.new("RGB", (width, height), (15, 23, 42))
+
+    # Add a translucent dark overlay so text stays readable over any background
+    overlay = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    odraw = ImageDraw.Draw(overlay)
+    # Subtle top tint for badge/topic
+    odraw.rectangle([0, 0, width, int(height * 0.22)], fill=(8, 12, 24, 150))
+    # Stronger bottom tint for smart captions & progress bar
+    odraw.rectangle([0, int(height * 0.62), width, height], fill=(8, 12, 24, 195))
     img = Image.alpha_composite(img.convert("RGBA"), overlay).convert("RGB")
     draw = ImageDraw.Draw(img)
 
     is_vert = width < height
-    pad = 76 if is_vert else 110
+    pad = 72 if is_vert else 108
+
     badge_font = _load_font(30 if is_vert else 28, True)
-    topic_font = _load_font(34 if is_vert else 32, True)
-    hero_font = _load_font(82 if is_vert else 74, True)
-    sub_font = _load_font(28, False)
+    topic_font = _load_font(34 if is_vert else 30, True)
+    hero_font = _load_font(80 if is_vert else 68, True)
+    sub_font = _load_font(28, True)
 
     if idx == 1:
         badge_txt, badge_bg, badge_fg = "WAIT FOR IT...", (250, 204, 21), (15, 23, 42)
@@ -163,43 +177,32 @@ def _render_slide(
     else:
         badge_txt, badge_bg, badge_fg = f"PART {idx}/{total}", (30, 41, 59), (56, 189, 248)
 
-    draw.rounded_rectangle([pad, 95, pad + 290, 152], radius=28, fill=badge_bg)
-    draw.text((pad + 26, 108), badge_txt, fill=badge_fg, font=badge_font)
+    draw.rounded_rectangle([pad, 80, pad + 290, 138], radius=28, fill=badge_bg)
+    draw.text((pad + 26, 93), badge_txt, fill=badge_fg, font=badge_font)
 
     t_lines = textwrap.wrap(topic.upper(), width=26 if is_vert else 48)[:2]
-    ty = 180
+    ty = 160
     for line in t_lines:
-        draw.text((pad, ty), line, fill=(203, 213, 225), font=topic_font)
-        ty += 44
+        draw.text((pad, ty), line, fill=(241, 245, 249), font=topic_font)
+        ty += 42
 
-    card_top = ty + 65
-    card_bot = height - 220
-    glass = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-    gdraw = ImageDraw.Draw(glass)
-    gdraw.rounded_rectangle(
-        [pad - 24, card_top, width - pad + 24, card_bot],
-        radius=36,
-        fill=(10, 15, 30, 175),
-        outline=(56, 189, 248, 220),
-        width=3,
-    )
-    img = Image.alpha_composite(img.convert("RGBA"), glass).convert("RGB")
-    draw = ImageDraw.Draw(img)
-
-    lines = textwrap.wrap(caption, width=15 if is_vert else 28)
-    line_h = 104 if is_vert else 96
-    cy = card_top + max(40, ((card_bot - card_top) - len(lines) * line_h) // 2)
+    # Smart kinetic caption layered over the lower dark scrim
+    lines = textwrap.wrap(caption, width=16 if is_vert else 32)
+    line_h = 98 if is_vert else 84
+    cy = int(height * 0.66) + max(10, (int(height * 0.22) - len(lines) * line_h) // 2)
     for li, line in enumerate(lines):
-        color = (250, 204, 21) if (idx == 1 or li == len(lines) - 1) else (248, 250, 252)
-        draw.text((pad + 18, cy + 5), line, fill=(2, 6, 23), font=hero_font)
-        draw.text((pad + 14, cy), line, fill=color, font=hero_font)
+        color = (250, 204, 21) if (idx == 1 or li == len(lines) - 1) else (255, 255, 255)
+        # Drop shadow for crisp readability
+        draw.text((pad + 4, cy + 4), line, fill=(0, 0, 0), font=hero_font)
+        draw.text((pad, cy), line, fill=color, font=hero_font)
         cy += line_h
 
-    bar_y = height - 120
-    draw.rounded_rectangle([pad, bar_y, width - pad, bar_y + 18], radius=9, fill=(30, 41, 59))
+    # Progress bar + XPR Minds footer
+    bar_y = height - 115
+    draw.rounded_rectangle([pad, bar_y, width - pad, bar_y + 16], radius=8, fill=(51, 65, 85))
     fill_w = pad + int((width - 2 * pad) * (idx / max(total, 1)))
-    draw.rounded_rectangle([pad, bar_y, fill_w, bar_y + 18], radius=9, fill=(56, 189, 248))
-    draw.text((pad, bar_y + 32), f"XPR Minds  |  Scene {idx} of {total}", fill=(203, 213, 225), font=sub_font)
+    draw.rounded_rectangle([pad, bar_y, fill_w, bar_y + 16], radius=8, fill=(56, 189, 248))
+    draw.text((pad, bar_y + 28), f"XPR Minds  |  Scene {idx} of {total}", fill=(226, 232, 240), font=sub_font)
 
     _overlay_mascot(img, width, height)
     img.save(img_path, "PNG")
@@ -227,27 +230,13 @@ def render_project_video(
     slides_dir = out_dir / f"slides_{project_id}"
     slides_dir.mkdir(parents=True, exist_ok=True)
 
-    bg_cache: dict[int, Image.Image | None] = {}
-    num_scenes = min(4, max(1, len(chunks)))
-    for s_idx in range(num_scenes):
-        sample_chunk = chunks[int(s_idx * len(chunks) / num_scenes)]
-        bg_path = slides_dir / f"bg_{s_idx}.jpg"
-        bg_cache[s_idx] = _fetch_ai_scene_bg(f"{topic}, {sample_chunk}", width, height, bg_path)
+    backgrounds = _load_character_backgrounds()
 
     concat_lines = []
     for i, chunk in enumerate(chunks, start=1):
         slide_path = slides_dir / f"slide_{i:03d}.png"
-        scene_bucket = min(num_scenes - 1, int((i - 1) * num_scenes / len(chunks)))
-        _render_slide(
-            slide_path,
-            topic,
-            chunk,
-            i,
-            len(chunks),
-            width,
-            height,
-            bg_img=bg_cache.get(scene_bucket),
-        )
+        bg_img = _pick_background(chunk, i, len(chunks), backgrounds)
+        _render_slide(slide_path, topic, chunk, i, len(chunks), width, height, bg_img=bg_img)
         seg_dur = max(duration * (len(chunk) / total_chars), 0.35)
         concat_lines.append("file " + chr(39) + str(slide_path) + chr(39))
         concat_lines.append(f"duration {seg_dur:.3f}")
