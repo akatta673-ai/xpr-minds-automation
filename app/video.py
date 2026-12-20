@@ -222,7 +222,7 @@ def _pick_music_track() -> Path | None:
         return None
     tracks = [
         p for p in MUSIC_DIR.iterdir()
-        if p.is_file() and p.suffix.lower() in {".mp3", ".wav", ".m4a", ".ogg", ".opus"}
+        if p.is_file() and p.suffix.lower() in {".mp3", ".wav", ".m4a", ".ogg", ".opus", ".mpeg"}
     ]
     if not tracks:
         print(f"[music] No supported audio files found in {MUSIC_DIR}")
