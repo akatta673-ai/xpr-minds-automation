@@ -654,5 +654,37 @@
     "scheduled_pkt": "2027-01-03 11:00 PM PKT",
     "publish_at_utc": "2027-01-03T18:00:00Z",
     "created_at_pkt": "2027-01-01 12:50 PM PKT"
+  },
+  {
+    "video_id": "JbeNNKY2uXk",
+    "title": "The Empathy Trap: How They Weaponize Your Guilt #Shorts",
+    "topic": "The Paradoxical Empathy Trap That Weaponizes Their Own Guilt",
+    "scheduled_pkt": "2027-01-07 04:30 PM PKT",
+    "publish_at_utc": "2027-01-07T11:30:00Z",
+    "created_at_pkt": "2027-01-02 12:25 PM PKT"
+  },
+  {
+    "video_id": "xTkb84DLtTo",
+    "title": "The Phantom Validation Trap #Shorts",
+    "topic": "The Phantom Validation Trap That Hijacks Their Emotional Dependence",
+    "scheduled_pkt": "2027-01-07 09:00 PM PKT",
+    "publish_at_utc": "2027-01-07T16:00:00Z",
+    "created_at_pkt": "2027-01-02 12:25 PM PKT"
+  },
+  {
+    "video_id": "DxH1FnygbiQ",
+    "title": "Are You Trapped In The Phantom Framing Loop? #Shorts",
+    "topic": "The Phantom Framing Loop That Hijacks Unconscious Decision Making",
+    "scheduled_pkt": "2027-01-04 10:00 PM PKT",
+    "publish_at_utc": "2027-01-04T17:00:00Z",
+    "created_at_pkt": "2027-01-02 12:26 PM PKT"
+  },
+  {
+    "video_id": "8eC7T0iPrH4",
+    "title": "The Brain Hack That Forces Instant Obedience #Shorts",
+    "topic": "The Semantic Dissonance Loop That Forces Instant Subconscious Obedience",
+    "scheduled_pkt": "2027-01-04 11:00 PM PKT",
+    "publish_at_utc": "2027-01-04T18:00:00Z",
+    "created_at_pkt": "2027-01-02 12:27 PM PKT"
   }
 ]
